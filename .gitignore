@@ -1,0 +1,8 @@
+bin/
+obj/
+ausgabe/
+programm/
+daten/
+*.exe
+*.zip
+*.log
