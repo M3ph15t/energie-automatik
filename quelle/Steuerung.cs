@@ -27,7 +27,7 @@ public sealed class Steuerung : IDisposable
 
 	public Lage? Lage { get; private set; }
 	public Modus Ziel { get; private set; }
-	public string Grund { get; private set; } = "startet …";
+	public string Grund { get; private set; } = T("startet …");
 	public bool VonHand { get; private set; }
 	public double DwmKern => _m.DwmKern;
 	public bool GrafikProzent => _m.GrafikProzent;
@@ -38,22 +38,22 @@ public sealed class Steuerung : IDisposable
 	public Steuerung(Einstellungen e)
 	{
 		E = e; _ent = new Entscheider(e); _letzterAkku = Energie.Quelle().Akku;
-		Protokoll.Schreibe($"gestartet, Betrieb: {e.Betrieb}" + (_m.WattVorhanden ? "" : ", kein Wattzähler für den Chip"));
+		Protokoll.Schreibe(T("gestartet, Betrieb: {0}", e.Betrieb.Text()) + (_m.WattVorhanden ? "" : T(", kein Wattzähler für den Chip")));
 		VergleichZurueck();
 		if (e.Betrieb == Betrieb.Automatik) MerkeOriginal();
-		_t.Tick += (_, _) => { try { Schritt(); } catch (Exception x) { Grund = "Fehler: " + x.Message; Protokoll.Schreibe(Grund); } Takt?.Invoke(); };
+		_t.Tick += (_, _) => { try { Schritt(); } catch (Exception x) { Grund = T("Fehler: {0}", x.Message); Protokoll.Schreibe(Grund); } Takt?.Invoke(); };
 		_t.Start();
 	}
 
 	public void WechsleBetrieb(Betrieb b)
 	{
-		if (Vergleich != null) BeendeVergleich("Vergleich abgebrochen");
+		if (Vergleich != null) BeendeVergleich(T("Vergleich abgebrochen"));
 		if (b == E.Betrieb && !VonHand) return;
 		if (E.Betrieb == Betrieb.Automatik && b != Betrieb.Automatik) StelleOriginalHer();
 		if (b == Betrieb.Aus) StelleBildrateHer();
 		E.Betrieb = b; VonHand = false; _gesetzt = null; _probe = null; _ent.Zuruecksetzen();
 		if (b == Betrieb.Automatik) MerkeOriginal();
-		E.Speichern(); Protokoll.Schreibe("Betrieb: " + (b == Betrieb.Probe ? "Probebetrieb" : b.ToString()));
+		E.Speichern(); Protokoll.Schreibe(T("Betrieb: {0}", b == Betrieb.Probe ? T("Probebetrieb") : b.Text()));
 	}
 
 	private void MerkeOriginal()
@@ -64,8 +64,8 @@ public sealed class Steuerung : IDisposable
 
 	public void StelleOriginalHer()
 	{
-		if (E.OriginalNetz is Guid n && !Energie.SetzeNetz(n)) Protokoll.Schreibe("Netz-Modus nicht wiederhergestellt");
-		if (E.OriginalAkku is Guid a && !Energie.SetzeAkku(a)) Protokoll.Schreibe("Akku-Modus nicht wiederhergestellt");
+		if (E.OriginalNetz is Guid n && !Energie.SetzeNetz(n)) Protokoll.Schreibe(T("Netz-Modus nicht wiederhergestellt"));
+		if (E.OriginalAkku is Guid a && !Energie.SetzeAkku(a)) Protokoll.Schreibe(T("Akku-Modus nicht wiederhergestellt"));
 		E.OriginalNetz = E.OriginalAkku = null; E.Speichern();
 	}
 
@@ -80,36 +80,36 @@ public sealed class Steuerung : IDisposable
 		if (Vergleich != null) { SchrittVergleich(l, sek); return; }
 		if (!l.Akku) Bilanz.Netz(); else if (Akku is Akkustand a) Bilanz.Nimm(a, Ruhig(l), sek);
 		PruefeFresser(l, sek); PruefeDwm(l, sek); PruefeBildrate(l, sek);
-		if (E.Betrieb == Betrieb.Aus) { Grund = "Automatik ist aus"; if (Energie.Jetzt() is Guid g0 && Modi.Von(g0) is Modus m0) Ziel = m0; return; }
+		if (E.Betrieb == Betrieb.Aus) { Grund = T("Automatik ist aus"); if (Energie.Jetzt() is Guid g0 && Modi.Von(g0) is Modus m0) Ziel = m0; return; }
 
 		(Modus ziel, string grund) = _ent.Entscheide(l, sek);
-		if (l.Akku != _letzterAkku) { _letzterAkku = l.Akku; _schonzeit = 5; _gesetzt = null; Protokoll.Schreibe(l.Akku ? "Stromquelle: Akku" : "Stromquelle: Netz"); }
+		if (l.Akku != _letzterAkku) { _letzterAkku = l.Akku; _schonzeit = 5; _gesetzt = null; Protokoll.Schreibe(l.Akku ? T("Stromquelle: Akku") : T("Stromquelle: Netz")); }
 		_schonzeit = Math.Max(0, _schonzeit - sek);
 
 		if (E.Betrieb == Betrieb.Probe)
 		{
 			Ziel = ziel; Grund = grund;
-			if (_probe != ziel) { _probe = ziel; Protokoll.Schreibe($"Probe: würde schalten auf {ziel.Text()} – {Werte(grund, l)}"); }
+			if (_probe != ziel) { _probe = ziel; Protokoll.Schreibe(T("Probe: würde schalten auf {0} – {1}", ziel.Text(), Werte(grund, l))); }
 			return;
 		}
 		Guid? jetzt = Energie.Jetzt();
-		if (VonHand) { if (jetzt is Guid g && Modi.Von(g) is Modus m) Ziel = m; Grund = "von Hand gewählt"; return; }
-		if (Energie.Quelle().Sparmodus) { Grund = "Windows-Energiesparmodus ist an, greife nicht ein"; _gesetzt = null; return; }
+		if (VonHand) { if (jetzt is Guid g && Modi.Von(g) is Modus m) Ziel = m; Grund = T("von Hand gewählt"); return; }
+		if (Energie.Quelle().Sparmodus) { Grund = T("Windows-Energiesparmodus ist an, greife nicht ein"); _gesetzt = null; return; }
 		if (_gesetzt is Modus alt && _schonzeit <= 0 && jetzt is Guid j && j != Modi.Kennung[(int)alt])
 		{
-			VonHand = true; Protokoll.Schreibe("Modus wurde von Hand geändert, Automatik pausiert"); return;
+			VonHand = true; Protokoll.Schreibe(T("Modus wurde von Hand geändert, Automatik pausiert")); return;
 		}
 		Ziel = ziel; Grund = grund;
 		if (jetzt != Modi.Kennung[(int)ziel])
 		{
 			if (DateTime.Now < _naechsterVersuch) return;
 			if (Energie.Setze(ziel)) { _schonzeit = Math.Max(_schonzeit, 3); Protokoll.Schreibe($"{ziel.Text()} – {Werte(grund, l)}"); }
-			else { _naechsterVersuch = DateTime.Now.AddMinutes(5); Protokoll.Schreibe($"Umschalten auf {ziel.Text()} fehlgeschlagen, nächster Versuch in 5 Minuten. Der Energieplan muss „Ausbalanciert“ sein."); return; }
+			else { _naechsterVersuch = DateTime.Now.AddMinutes(5); Protokoll.Schreibe(T("Umschalten auf {0} fehlgeschlagen, nächster Versuch in 5 Minuten. Der Energieplan muss „Ausbalanciert“ sein.", ziel.Text())); return; }
 		}
 		_gesetzt = ziel;
 	}
 
-	private static string Werte(string grund, Lage l) => $"{grund} ({l.Kerne:N1} Kerne, Grafik {l.GrafikText}{(l.ChipWatt > 0 ? $", Chip {l.ChipWatt:N0} W" : "")}, {(l.Akku ? "Akku" : "Netz")})";
+	private static string Werte(string grund, Lage l) => T("{0} ({1:N1} Kerne, Grafik {2}{3}, {4})", grund, l.Kerne, l.GrafikText, l.ChipWatt > 0 ? T(", Chip {0:N0} W", l.ChipWatt) : "", l.Akku ? T("Akku") : T("Netz"));
 
 	private bool Ruhig(Lage l) => l.Kerne < E.KerneMittel && !l.Grafik(E) && !l.Spiel;
 
@@ -119,7 +119,7 @@ public sealed class Steuerung : IDisposable
 		foreach (var (name, kerne) in _melder.Nimm(_m.Je, l.Vordergrund, E.FresserKerne, sek))
 		{
 			if (name.Length == 0 || name == "energie-automatik" || E.NieMelden.Contains(name) || Melder.Beschreibe(name, E.NieMeldenOrdner) is not string text) continue;
-			Protokoll.Schreibe($"Stromfresser: {text}, im Schnitt {kerne:N1} Kerne"); Meldungen.Enqueue((text, name, kerne));
+			Protokoll.Schreibe(T("Stromfresser: {0}, im Schnitt {1:N1} Kerne", text, kerne)); Meldungen.Enqueue((text, name, kerne));
 		}
 	}
 
@@ -130,32 +130,32 @@ public sealed class Steuerung : IDisposable
 	public string? StarteVergleich()
 	{
 		if (Vergleich != null) return null;
-		if (Lage is not { Akku: true } || Akku == null) return "Geht nur im Akkubetrieb: Zieh das Netzteil ab und versuch es nach ein paar Sekunden noch einmal.";
-		if (Energie.Quelle().Sparmodus) return "Der Windows-Energiesparmodus ist an und verfälscht den Vergleich.";
-		if (Bildrate.Intern() is not string g) return "Der Notebook-Bildschirm ist aus.";
-		if (_dwmLaeuft) return "Der Fenstermanager wird gerade behoben, gleich noch einmal versuchen.";
+		if (Lage is not { Akku: true } || Akku == null) return T("Geht nur im Akkubetrieb: Zieh das Netzteil ab und versuch es nach ein paar Sekunden noch einmal.");
+		if (Energie.Quelle().Sparmodus) return T("Der Windows-Energiesparmodus ist an und verfälscht den Vergleich.");
+		if (Bildrate.Intern() is not string g) return T("Der Notebook-Bildschirm ist aus.");
+		if (_dwmLaeuft) return T("Der Fenstermanager wird gerade behoben, gleich noch einmal versuchen.");
 		_vSchirm = g; _vNormal = Bildrate.Normal(g); SortedSet<int> raten = Bildrate.Raten(g); _vNiedrig = E.AkkuHz > 0 && raten.Contains(E.AkkuHz) ? E.AkkuHz : Bildrate.Niedrigste(g);
-		if (_vNiedrig <= 0 || _vNiedrig >= _vNormal) return "Der Bildschirm hat keine niedrigere Bildrate.";
+		if (_vNiedrig <= 0 || _vNiedrig >= _vNormal) return T("Der Bildschirm hat keine niedrigere Bildrate.");
 		E.VergleichNetz = Energie.Netz(); E.VergleichAkku = Energie.Akku(); E.HzGesenkt = true; E.Speichern();
 		SetThreadExecutionState(0x80000000 | 2 | 1); // Bildschirm nicht abdunkeln lassen
-		Vergleich = new(); Protokoll.Schreibe("Vergleich gestartet"); if (!StelleAbschnitt()) return "Umschalten fehlgeschlagen."; return null;
+		Vergleich = new(); Protokoll.Schreibe(T("Vergleich gestartet")); if (!StelleAbschnitt()) return T("Umschalten fehlgeschlagen."); return null;
 	}
 
 	private bool StelleAbschnitt()
 	{
 		(bool niedrig, Modus m) = Vergleich!.Jetzt;
 		if (Energie.Setze(m) && Bildrate.Setze(_vSchirm, niedrig ? _vNiedrig : _vNormal)) return true;
-		BeendeVergleich("Vergleich abgebrochen: Umschalten fehlgeschlagen"); return false;
+		BeendeVergleich(T("Vergleich abgebrochen: Umschalten fehlgeschlagen")); return false;
 	}
 
 	private void SchrittVergleich(Lage l, double sek)
 	{
-		Vergleich v = Vergleich!; Ziel = v.Jetzt.Modus; Grund = $"Vergleich läuft, noch {Bilanz.Dauer(v.RestSek / 3600)}";
-		if (Akku is not Akkustand a) { BeendeVergleich("Vergleich abgebrochen: kein Akkubetrieb"); return; }
+		Vergleich v = Vergleich!; Ziel = v.Jetzt.Modus; Grund = T("Vergleich läuft, noch {0}", Bilanz.Dauer(v.RestSek / 3600));
+		if (Akku is not Akkustand a) { BeendeVergleich(T("Vergleich abgebrochen: kein Akkubetrieb")); return; }
 		if (!v.Nimm(a.Watt, Ruhig(l), sek)) return;
 		if (!v.Fertig) { StelleAbschnitt(); return; }
-		string text = Vergleich.Auswerten(v.Punkte, _vNiedrig, _vNormal, a.VollWh);
-		E.VergleichText = $"Gemessen am {DateTime.Now:dd.MM.yyyy}\n{text}"; BeendeVergleich("Vergleich fertig: " + text.Replace("\n", "; "));
+		E.VergleichErgebnis = new() { Am = DateTime.Now, HzNiedrig = _vNiedrig, HzNormal = _vNormal, VollWh = a.VollWh, Punkte = v.Punkte.ToList() }; E.VergleichText = "";
+		BeendeVergleich(T("Vergleich fertig: {0}", E.VergleichErgebnis.Text().Replace("\n", "; ")));
 	}
 
 	public void BeendeVergleich(string grund)
@@ -169,7 +169,7 @@ public sealed class Steuerung : IDisposable
 	{
 		if (E.VergleichNetz == null && E.VergleichAkku == null) return;
 		bool gut = E.VergleichNetz is not Guid n || Energie.SetzeNetz(n); if (E.VergleichAkku is Guid a) gut &= Energie.SetzeAkku(a);
-		if (!gut) Protokoll.Schreibe("Energiemodus nach dem Vergleich nicht wiederhergestellt");
+		if (!gut) Protokoll.Schreibe(T("Energiemodus nach dem Vergleich nicht wiederhergestellt"));
 		E.VergleichNetz = E.VergleichAkku = null; E.Speichern();
 	}
 
@@ -187,8 +187,8 @@ public sealed class Steuerung : IDisposable
 		int normal = Bildrate.Normal(g);
 		if (E.AkkuHz >= normal || !Bildrate.Raten(g).Contains(E.AkkuHz)) return;
 		E.HzGesenkt = true; E.Speichern();
-		if (Bildrate.Setze(g, E.AkkuHz)) { _hzFehler = 0; Protokoll.Schreibe($"Bildschirm auf {E.AkkuHz} Hz (Akku)"); }
-		else if (_hzFehler++ < 3) { E.HzGesenkt = false; Protokoll.Schreibe($"Bildschirm: {E.AkkuHz} Hz nicht angenommen"); return; }
+		if (Bildrate.Setze(g, E.AkkuHz)) { _hzFehler = 0; Protokoll.Schreibe(T("Bildschirm auf {0} Hz (Akku)", E.AkkuHz)); }
+		else if (_hzFehler++ < 3) { E.HzGesenkt = false; Protokoll.Schreibe(T("Bildschirm: {0} Hz nicht angenommen", E.AkkuHz)); return; }
 		_hzWunsch = true; _hzZiel = ziel;
 	}
 
@@ -197,8 +197,8 @@ public sealed class Steuerung : IDisposable
 	{
 		if (!E.HzGesenkt) return true;
 		if (Bildrate.Intern() is not string g) return false;
-		int n = Bildrate.Normal(g); if (n <= 0 || !Bildrate.Setze(g, n)) { Protokoll.Schreibe("Bildschirm: normale Bildrate nicht wiederhergestellt"); return false; }
-		E.HzGesenkt = false; E.Speichern(); Protokoll.Schreibe($"Bildschirm wieder auf {n} Hz"); return true;
+		int n = Bildrate.Normal(g); if (n <= 0 || !Bildrate.Setze(g, n)) { Protokoll.Schreibe(T("Bildschirm: normale Bildrate nicht wiederhergestellt")); return false; }
+		E.HzGesenkt = false; E.Speichern(); Protokoll.Schreibe(T("Bildschirm wieder auf {0} Hz", n)); return true;
 	}
 
 	private void PruefeDwm(Lage l, double sek)
@@ -208,8 +208,8 @@ public sealed class Steuerung : IDisposable
 		_dwmSek = 0; _dwmVersuche.RemoveAll(z => z < DateTime.Now.AddHours(-1));
 		if (_dwmVersuche.Count >= 3) return;
 		_dwmVersuche.Add(DateTime.Now);
-		string vorher = $"dwm hängt ({_m.DwmKern * 100:N0} % eines Kerns, Chip {l.ChipWatt:N0} W)";
-		if (E.Betrieb == Betrieb.Probe) { Protokoll.Schreibe("Probe: " + vorher + ", würde die Bildrate kurz wechseln"); return; }
+		string vorher = T("dwm hängt ({0:N0} % eines Kerns, Chip {1:N0} W)", _m.DwmKern * 100, l.ChipWatt);
+		if (E.Betrieb == Betrieb.Probe) { Protokoll.Schreibe(T("Probe: {0}, würde die Bildrate kurz wechseln", vorher)); return; }
 		Screen[] s = Screen.AllScreens.OrderByDescending(x => x.Primary).ToArray();
 		string geraet = s[(_dwmVersuche.Count - 1) % s.Length].DeviceName;
 		_ = BehebeDwm(geraet, vorher);
@@ -221,11 +221,11 @@ public sealed class Steuerung : IDisposable
 		try
 		{
 			string r = await Task.Run(() => Bildrate.Wechsle(geraet));
-			Protokoll.Schreibe($"{vorher}: Bildrate {r}");
+			Protokoll.Schreibe(T("{0}: Bildrate {1}", vorher, r));
 			await Task.Delay(8000);
-			Protokoll.Schreibe($"danach: dwm {_m.DwmKern * 100:N0} %, Chip {Lage?.ChipWatt:N0} W");
+			Protokoll.Schreibe(T("danach: dwm {0:N0} %, Chip {1:N0} W", _m.DwmKern * 100, Lage?.ChipWatt));
 		}
-		catch (Exception x) { Protokoll.Schreibe("dwm-Wächter: " + x.Message); }
+		catch (Exception x) { Protokoll.Schreibe(T("dwm-Wächter: {0}", x.Message)); }
 		finally { _dwmLaeuft = false; }
 	}
 

@@ -77,7 +77,7 @@ public static class Meldung
 			</Window>
 			""");
 		((TextBlock)w.FindName("T")).Text = text;
-		((TextBlock)w.FindName("D")).Text = $"Rechnet seit {Melder.Minuten} Minuten im Hintergrund und belegt im Schnitt {kerne:N1} Kerne. Das kostet Akku.";
+		((TextBlock)w.FindName("D")).Text = T("Rechnet seit {0} Minuten im Hintergrund und belegt im Schnitt {1:N1} Kerne. Das kostet Akku.", Melder.Minuten, kerne);
 		((Button)w.FindName("Ok")).Click += (_, _) => w.Close(); ((Button)w.FindName("Nie")).Click += (_, _) => { nie(); w.Close(); };
 		w.Loaded += (_, _) => { Rect a = SystemParameters.WorkArea; w.Left = a.Right - w.ActualWidth - 12; w.Top = a.Bottom - w.ActualHeight - 12; };
 		System.Windows.Threading.DispatcherTimer t = new() { Interval = TimeSpan.FromSeconds(60) }; t.Tick += (_, _) => { t.Stop(); w.Close(); }; w.Closed += (_, _) => t.Stop(); t.Start();

@@ -239,16 +239,16 @@ public static class Bildrate
 	public static string Wechsle(string geraet)
 	{
 		DM jetzt = new() { Size = (ushort)Marshal.SizeOf<DM>() };
-		if (!EnumDisplaySettingsW(geraet, -1, ref jetzt)) return "Bildschirm nicht lesbar";
+		if (!EnumDisplaySettingsW(geraet, -1, ref jetzt)) return T("Bildschirm nicht lesbar");
 		uint andere = 0; DM d = new() { Size = jetzt.Size };
 		for (int i = 0; EnumDisplaySettingsW(geraet, i, ref d); i++)
 			if (d.W == jetzt.W && d.H == jetzt.H && d.Bpp == jetzt.Bpp && d.Hz != jetzt.Hz && (andere == 0 || Math.Abs((int)d.Hz - 60) < Math.Abs((int)andere - 60))) andere = d.Hz;
-		if (andere == 0) return "keine zweite Bildrate vorhanden";
+		if (andere == 0) return T("keine zweite Bildrate vorhanden");
 		DM kurz = jetzt; kurz.Hz = andere; kurz.Fields = 0x400000;
 		int r1 = ChangeDisplaySettingsExW(geraet, ref kurz, 0, 0, 0), r2 = 0;
 		Thread.Sleep(2000);
 		jetzt.Fields = 0x400000;
 		for (int i = 0; i < 3 && (r2 = ChangeDisplaySettingsExW(geraet, ref jetzt, 0, 0, 0)) != 0; i++) Thread.Sleep(1000);
-		return $"{jetzt.Hz} → {andere} → {jetzt.Hz} Hz" + (r1 == 0 && r2 == 0 ? "" : $" (Fehler {r1}/{r2})");
+		return $"{jetzt.Hz} → {andere} → {jetzt.Hz} Hz" + (r1 == 0 && r2 == 0 ? "" : T(" (Fehler {0}/{1})", r1, r2));
 	}
 }

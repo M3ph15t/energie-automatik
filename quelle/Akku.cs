@@ -54,11 +54,11 @@ public sealed class Bilanz
 		if ((_seit += sek) >= 300) Speichern();
 	}
 
-	public static string Dauer(double stunden) { int m = (int)Math.Round(Math.Clamp(stunden, 0, 99) * 60); return m < 60 ? $"{m} Min." : $"{m / 60} Std. {m % 60} Min."; }
+	public static string Dauer(double stunden) { int m = (int)Math.Round(Math.Clamp(stunden, 0, 99) * 60); return m < 60 ? T("{0} Min.", m) : T("{0} Std. {1} Min.", m / 60, m % 60); }
 	public string Schnitt(bool ruhe)
 	{
-		double s = ruhe ? RuheSek : LastSek, w = ruhe ? RuheWs : LastWs; if (s < 120 || w <= 0) return "noch zu wenig Messzeit";
-		return $"{w / s:N1} W, voller Akku reicht {Dauer(VollWh / (w / s))}";
+		double s = ruhe ? RuheSek : LastSek, w = ruhe ? RuheWs : LastWs; if (s < 120 || w <= 0) return T("noch zu wenig Messzeit");
+		return T("{0:N1} W, voller Akku reicht {1}", w / s, Dauer(VollWh / (w / s)));
 	}
 }
 
@@ -98,16 +98,27 @@ public sealed class Vergleich
 			hz.Add(r.Where(x => !x.Niedrig).Average(x => x.Watt) - r.Where(x => x.Niedrig).Average(x => x.Watt));
 			modus.Add(r.Where(x => x.Modus == Modus.Leistung).Average(x => x.Watt) - r.Where(x => x.Modus == Modus.Sparen).Average(x => x.Watt));
 		}
-		if (hz.Count < 2) return "Zu unruhig zum Vergleichen: Im Hintergrund lief zu viel.";
+		if (hz.Count < 2) return T("Zu unruhig zum Vergleichen: Im Hintergrund lief zu viel.");
 		double grund = p.Average(x => x.Watt);
 		string Satz(string was, List<double> d)
 		{
 			double m = d.Average();
 			// nur melden, wenn die Runden sich einig sind: gleiche Richtung und Streuung kleiner als der Unterschied
-			if (Math.Abs(m) < 0.2 || d.Any(x => Math.Sign(x) != Math.Sign(m)) || d.Max() - d.Min() > Math.Abs(m)) return $"{was}: kein klarer Unterschied ({d.Min():N1} bis {d.Max():N1} W)";
+			if (Math.Abs(m) < 0.2 || d.Any(x => Math.Sign(x) != Math.Sign(m)) || d.Max() - d.Min() > Math.Abs(m)) return T("{0}: {1} ({2:N1} bis {3:N1} W)", was, T("kein klarer Unterschied"), d.Min(), d.Max());
 			double plus = vollWh / (grund - Math.Abs(m) / 2) - vollWh / (grund + Math.Abs(m) / 2);
-			return $"{was}: {(m > 0 ? "spart" : "kostet")} {Math.Abs(m):N1} W, voller Akku in Ruhe {(m > 0 ? "+" : "−")}{Bilanz.Dauer(plus)}";
+			return T("{0}: {1} {2:N1} W, voller Akku in Ruhe {3}{4}", was, m > 0 ? T("spart") : T("kostet"), Math.Abs(m), m > 0 ? "+" : "−", Bilanz.Dauer(plus));
 		}
-		return Satz($"{hzNiedrig} statt {hzNormal} Hz", hz) + "\n" + Satz("Effizienz statt Beste Leistung", modus);
+		return Satz(T("{0} statt {1} Hz", hzNiedrig, hzNormal), hz) + "\n" + Satz(T("Effizienz statt Beste Leistung"), modus);
 	}
+}
+
+/// <summary>Ergebnis der letzten Vergleichsmessung als Zahlen; der Text entsteht erst beim Anzeigen in der gewählten Sprache.</summary>
+public sealed class Messergebnis
+{
+	public DateTime Am { get; set; }
+	public int HzNiedrig { get; set; }
+	public int HzNormal { get; set; }
+	public double VollWh { get; set; }
+	public List<Vergleich.Punkt> Punkte { get; set; } = new();
+	public string Text() => Vergleich.Auswerten(Punkte, HzNiedrig, HzNormal, VollWh);
 }

@@ -14,7 +14,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <NoWarn>$(NoWarn);WFAC010</NoWarn>
     <Product>Energie-Automatik</Product>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <RollForward>Major</RollForward>
     <SatelliteResourceLanguages>de</SatelliteResourceLanguages>
     <DebugType>none</DebugType>

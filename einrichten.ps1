@@ -4,9 +4,23 @@
 #   powershell -ExecutionPolicy Bypass -File einrichten.ps1 -Exe .\Energie-Automatik.exe    # diese EXE einrichten
 #   powershell -ExecutionPolicy Bypass -File einrichten.ps1 -Entfernen                      # Autostart und Startmenü-Eintrag entfernen
 #
+# Sprache der Meldungen: -Sprache de oder -Sprache en, sonst wie die Windows-Anzeigesprache.
+#
+# Sets up Energie-Automatik for the current user: program folder, startup, Start menu. No admin rights needed.
+#   -Exe <file> installs that EXE, -Entfernen removes startup and Start menu entries, -Sprache auto|de|en sets the message language.
+#
 # Adminrechte sind nicht nötig. Einstellungen in <Ziel>\daten bleiben beim Aktualisieren erhalten.
-param([string]$Exe, [string]$Ziel = (Join-Path $env:LOCALAPPDATA 'Programs\Energie-Automatik'), [switch]$Entfernen)
+param([string]$Exe, [string]$Ziel = (Join-Path $env:LOCALAPPDATA 'Programs\Energie-Automatik'), [switch]$Entfernen, [ValidateSet('auto', 'de', 'en')][string]$Sprache = 'auto')
 $ErrorActionPreference = 'Stop'
+$englisch = if ($Sprache -eq 'auto') { [Globalization.CultureInfo]::CurrentUICulture.TwoLetterISOLanguageName -ne 'de' } else { $Sprache -eq 'en' }
+# Schlüssel ist der deutsche Text; ob alle da sind, prüft Energie-Automatik.exe --sprachtest
+$en = @{
+    'Schaltet den Energiemodus nach Last um' = 'Switches the power mode by load'
+    'Autostart und Startmenü-Eintrag entfernt. Den Ordner {0} (Programm, Einstellungen) kannst du von Hand löschen.' = 'Startup and Start menu entries removed. You can delete the folder {0} (program, settings) yourself.'
+    'Bauen fehlgeschlagen.' = 'Build failed.'
+    'Eingerichtet in {0}. Das Programm startet im Probebetrieb und sitzt im Infobereich neben der Uhr.' = 'Installed in {0}. The program starts in dry run mode and sits in the notification area next to the clock.'
+}
+function T($deutsch) { if ($englisch -and $en.ContainsKey($deutsch)) { $en[$deutsch] } else { $deutsch } }
 $zielExe = Join-Path $Ziel 'Energie-Automatik.exe'
 $menue = Join-Path ([Environment]::GetFolderPath('Programs')) 'Energie-Automatik.lnk'
 $autostart = Join-Path ([Environment]::GetFolderPath('Startup')) 'Energie-Automatik.lnk'
@@ -17,13 +31,13 @@ function Beenden {
 }
 function Verknuepfe($lnk, $argumente) {
     $l = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-    $l.TargetPath = $zielExe; $l.Arguments = $argumente; $l.WorkingDirectory = $Ziel; $l.Description = 'Schaltet den Energiemodus nach Last um'; $l.Save()
+    $l.TargetPath = $zielExe; $l.Arguments = $argumente; $l.WorkingDirectory = $Ziel; $l.Description = (T 'Schaltet den Energiemodus nach Last um'); $l.Save()
 }
 
 if ($Entfernen) {
     Beenden
     Remove-Item $menue, $autostart -ErrorAction SilentlyContinue
-    "Autostart und Startmenü-Eintrag entfernt. Den Ordner $Ziel (Programm, Einstellungen) kannst du von Hand löschen."
+    (T 'Autostart und Startmenü-Eintrag entfernt. Den Ordner {0} (Programm, Einstellungen) kannst du von Hand löschen.') -f $Ziel
     return
 }
 
@@ -33,7 +47,7 @@ if (-not $Exe) {
     else {
         $bau = Join-Path $PSScriptRoot 'ausgabe'
         & dotnet publish (Join-Path $PSScriptRoot 'quelle\EnergieAutomatik.csproj') -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o $bau --nologo
-        if ($LASTEXITCODE -ne 0) { throw 'Bauen fehlgeschlagen.' }
+        if ($LASTEXITCODE -ne 0) { throw (T 'Bauen fehlgeschlagen.') }
         $Exe = Join-Path $bau 'Energie-Automatik.exe'
     }
 }
@@ -44,4 +58,4 @@ if ($Exe -ne $zielExe) { Copy-Item $Exe $zielExe -Force }
 Verknuepfe $menue '--fenster'
 Verknuepfe $autostart ''
 Start-Process $zielExe '--fenster'
-"Eingerichtet in $Ziel. Das Programm startet im Probebetrieb und sitzt im Infobereich neben der Uhr."
+(T 'Eingerichtet in {0}. Das Programm startet im Probebetrieb und sitzt im Infobereich neben der Uhr.') -f $Ziel

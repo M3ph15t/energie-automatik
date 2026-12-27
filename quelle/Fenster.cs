@@ -96,6 +96,9 @@ public sealed class Fenster
 						ToolTip="Meldet Programme, die fünf Minuten lang im Hintergrund rechnen. Beendet wird nichts."/>
 					<StackPanel x:Name="FRegler"/><StackPanel x:Name="Nie"/>
 					<Button x:Name="NieOrdner" Style="{StaticResource Knopf}" Content="Ordner vom Melden ausnehmen …" Margin="0,6,0,8"/>
+					<Grid Margin="0,2,0,6"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="190"/></Grid.ColumnDefinitions>
+						<TextBlock Text="Sprache / Language" VerticalAlignment="Center"/><ComboBox x:Name="Sprache" Grid.Column="1" Style="{StaticResource Auswahlfeld}" AutomationProperties.Name="Sprache / Language"/>
+					</Grid>
 				</StackPanel></Border>
 
 				<TextBlock Text="VERLAUF" Style="{StaticResource Abschnitt}"/>
@@ -108,6 +111,8 @@ public sealed class Fenster
 	private T X<T>(string n) where T : class => (T)_f.FindName(n);
 	public Window Wpf => _f;
 	public event Action? Geschlossen;
+	/// <summary>Die Sprache wurde gewählt; Menü und Fenster müssen neu aufgebaut werden.</summary>
+	public event Action? SpracheNeu;
 
 	public Fenster(Steuerung s)
 	{
@@ -121,29 +126,37 @@ public sealed class Fenster
 		ComboBox hz = X<ComboBox>("Hz"); List<int> raten = new() { 0 };
 		if (Bildrate.Intern() is string intern) raten.AddRange(Bildrate.Raten(intern).Where(h => h < Bildrate.Normal(intern)).Reverse());
 		if (!raten.Contains(E.AkkuHz)) raten.Add(E.AkkuHz);
-		foreach (int h in raten) hz.Items.Add(h == 0 ? "Nicht ändern" : h + " Hz");
+		foreach (int h in raten) hz.Items.Add(h == 0 ? T("Nicht ändern") : h + " Hz");
 		hz.SelectedIndex = raten.IndexOf(E.AkkuHz); hz.SelectionChanged += (_, _) => { if (_laden || hz.SelectedIndex < 0) return; E.AkkuHz = raten[hz.SelectedIndex]; E.Speichern(); };
 		StackPanel r = X<StackPanel>("Regler");
 		Slider mittel = null!, voll = null!;
-		mittel = Regler(r, "Ausbalanciert ab CPU-Last", 5, 80, E.KerneMittel * 10, w => $"{w / 10:N1} Kerne", w => { E.KerneMittel = w / 10; if (voll != null && voll.Value < w) voll.Value = w; });
-		voll = Regler(r, "Beste Leistung ab CPU-Last", 5, Math.Max(40, Environment.ProcessorCount * 5), E.KerneLeistung * 10, w => $"{w / 10:N1} Kerne", w => { E.KerneLeistung = w / 10; if (mittel.Value > w) mittel.Value = w; });
-		if (_s.GrafikProzent) Regler(r, "Beste Leistung ab Grafik", 10, 95, E.GpuProzent, w => $"{w:N0} %", w => E.GpuProzent = (int)w);
-		else Regler(r, "Beste Leistung ab Grafik", 5, 40, E.GpuWatt, w => $"{w:N0} W", w => E.GpuWatt = (int)w);
-		Regler(r, "Hochschalten nach", 1, 15, E.HochSek, w => $"{w:N0} s", w => E.HochSek = (int)w);
-		Regler(r, "Zurückschalten nach Ruhe", 5, 180, E.RunterSek, w => $"{w:N0} s", w => E.RunterSek = (int)w);
+		mittel = Regler(r, T("Ausbalanciert ab CPU-Last"), 5, 80, E.KerneMittel * 10, w => T("{0:N1} Kerne", w / 10), w => { E.KerneMittel = w / 10; if (voll != null && voll.Value < w) voll.Value = w; });
+		voll = Regler(r, T("Beste Leistung ab CPU-Last"), 5, Math.Max(40, Environment.ProcessorCount * 5), E.KerneLeistung * 10, w => T("{0:N1} Kerne", w / 10), w => { E.KerneLeistung = w / 10; if (mittel.Value > w) mittel.Value = w; });
+		if (_s.GrafikProzent) Regler(r, T("Beste Leistung ab Grafik"), 10, 95, E.GpuProzent, w => T("{0:N0} %", w), w => E.GpuProzent = (int)w);
+		else Regler(r, T("Beste Leistung ab Grafik"), 5, 40, E.GpuWatt, w => F($"{w:N0} W"), w => E.GpuWatt = (int)w);
+		Regler(r, T("Hochschalten nach"), 1, 15, E.HochSek, w => F($"{w:N0} s"), w => E.HochSek = (int)w);
+		Regler(r, T("Zurückschalten nach Ruhe"), 5, 180, E.RunterSek, w => F($"{w:N0} s"), w => E.RunterSek = (int)w);
 		Schalter("Spiele", E.SpieleErkennen, w => E.SpieleErkennen = w); Schalter("Dwm", E.DwmWaechter, w => E.DwmWaechter = w); Schalter("Fresser", E.FresserMelden, w => E.FresserMelden = w);
-		Regler(X<StackPanel>("FRegler"), "Melden ab Dauerlast", 1, 20, E.FresserKerne * 10, w => $"{w / 10:N1} Kerne", w => E.FresserKerne = Math.Round(w) / 10); ZeigeNie();
+		Regler(X<StackPanel>("FRegler"), T("Melden ab Dauerlast"), 1, 20, E.FresserKerne * 10, w => T("{0:N1} Kerne", w / 10), w => E.FresserKerne = Math.Round(w) / 10); ZeigeNie();
 		X<Button>("NieOrdner").Click += (_, _) =>
 		{
-			Microsoft.Win32.OpenFolderDialog d = new() { Title = "Programme aus diesem Ordner nie melden" };
+			Microsoft.Win32.OpenFolderDialog d = new() { Title = T("Programme aus diesem Ordner nie melden") };
 			if (d.ShowDialog(_f) == true && !E.NieMeldenOrdner.Contains(d.FolderName, StringComparer.OrdinalIgnoreCase)) { E.NieMeldenOrdner.Add(d.FolderName); E.Speichern(); ZeigeNie(); }
 		};
-		X<Button>("VKnopf").Click += (_, _) => { if (_s.Vergleich != null) { _s.BeendeVergleich("Vergleich abgebrochen"); _vHinweis = ""; } else _vHinweis = _s.StarteVergleich() ?? ""; Zeige(); };
+		X<Button>("VKnopf").Click += (_, _) => { if (_s.Vergleich != null) { _s.BeendeVergleich(T("Vergleich abgebrochen")); _vHinweis = ""; } else _vHinweis = _s.StarteVergleich() ?? ""; Zeige(); };
 		X<Button>("NeuLaufend").Click += (_, _) => WaehleLaufendes();
 		X<Button>("NeuDatei").Click += (_, _) =>
 		{
-			Microsoft.Win32.OpenFileDialog d = new() { Filter = "Programme (*.exe)|*.exe", Title = "Programm auswählen" };
+			Microsoft.Win32.OpenFileDialog d = new() { Filter = T("Programme (*.exe)|*.exe"), Title = T("Programm auswählen") };
 			if (d.ShowDialog(_f) == true) Hinzu(Path.GetFileNameWithoutExtension(d.FileName));
+		};
+		ComboBox sp = X<ComboBox>("Sprache"); foreach (string n in Sprachen.Namen) sp.Items.Add(n);
+		sp.SelectedIndex = Math.Max(0, Array.IndexOf(Sprachen.Werte, Sprachen.Erzwungen ?? E.Sprache));
+		sp.SelectionChanged += (_, _) =>
+		{
+			if (_laden || sp.SelectedIndex < 0) return;
+			Sprachen.Erzwungen = null; E.Sprache = Sprachen.Werte[sp.SelectedIndex]; E.Speichern(); Sprachen.Waehle(E.Sprache);
+			_f.Dispatcher.BeginInvoke(() => SpracheNeu?.Invoke()); // erst nach dem Ereignis, das Fenster wird dabei ersetzt
 		};
 		ZeigeListe(); Zeige(); ZeigeVerlauf(); _laden = false;
 		_s.Takt += Zeige; Protokoll.Neu += VerlaufNeu;
@@ -156,9 +169,9 @@ public sealed class Fenster
 		StackPanel p = X<StackPanel>("Nie"); p.Children.Clear();
 		foreach (var (n, liste) in E.NieMelden.Select(x => (x, E.NieMelden)).Concat(E.NieMeldenOrdner.Select(x => (x, E.NieMeldenOrdner))).OrderBy(x => x.x))
 		{
-			Grid g = new() { Margin = new Thickness(0, 4, 0, 4) }; g.Children.Add(new TextBlock { Text = "Nie melden: " + n, VerticalAlignment = VerticalAlignment.Center, Foreground = (System.Windows.Media.Brush)_f.FindResource("Gedaempft") });
-			Button weg = new() { Style = (Style)_f.FindResource("KnopfKlein"), ToolTip = "Wieder melden", HorizontalAlignment = HorizontalAlignment.Right };
-			System.Windows.Automation.AutomationProperties.SetName(weg, n + " wieder melden");
+			Grid g = new() { Margin = new Thickness(0, 4, 0, 4) }; g.Children.Add(new TextBlock { Text = T("Nie melden: {0}", n), VerticalAlignment = VerticalAlignment.Center, Foreground = (System.Windows.Media.Brush)_f.FindResource("Gedaempft") });
+			Button weg = new() { Style = (Style)_f.FindResource("KnopfKlein"), ToolTip = T("Wieder melden"), HorizontalAlignment = HorizontalAlignment.Right };
+			System.Windows.Automation.AutomationProperties.SetName(weg, T("{0} wieder melden", n));
 			weg.Click += (_, _) => { liste.Remove(n); E.Speichern(); ZeigeNie(); }; g.Children.Add(weg); p.Children.Add(g);
 		}
 	}
@@ -173,27 +186,27 @@ public sealed class Fenster
 		_laden = alt;
 		X<TextBlock>("BText").Text = E.Betrieb switch
 		{
-			Betrieb.Automatik => "Schaltet den Windows-Energiemodus selbst um. Änderst du ihn von Hand, pausiert die Automatik.",
-			Betrieb.Probe => "Lässt den Energiemodus in Ruhe und schreibt unten nur mit, was passieren würde. Die Bildrate im Akkubetrieb gilt trotzdem.",
-			_ => "Es wird nichts umgeschaltet und nichts mitgeschrieben. Der vorherige Energiemodus gilt wieder."
+			Betrieb.Automatik => T("Schaltet den Windows-Energiemodus selbst um. Änderst du ihn von Hand, pausiert die Automatik."),
+			Betrieb.Probe => T("Lässt den Energiemodus in Ruhe und schreibt unten nur mit, was passieren würde. Die Bildrate im Akkubetrieb gilt trotzdem."),
+			_ => T("Es wird nichts umgeschaltet und nichts mitgeschrieben. Der vorherige Energiemodus gilt wieder.")
 		};
-		X<TextBlock>("Modus").Text = (E.Betrieb == Betrieb.Probe ? "Würde wählen: " : "") + _s.Ziel.Text();
+		X<TextBlock>("Modus").Text = E.Betrieb == Betrieb.Probe ? T("Würde wählen: {0}", _s.Ziel.Text()) : _s.Ziel.Text();
 		X<TextBlock>("Grund").Text = _s.Grund;
 		X<Button>("Weiter").Visibility = _s.VonHand ? Visibility.Visible : Visibility.Collapsed;
 		Bilanz b = _s.Bilanz; bool misst = _s.Vergleich != null;
-		X<TextBlock>("AJetzt").Text = _s.Akku is Akkustand a && b.Jetzt > 0 ? $"{b.Jetzt:N1} W, reicht noch {Bilanz.Dauer(a.RestWh / b.Jetzt)}" : _s.Lage?.Akku == true ? "Akku meldet noch keinen Wert" : "nur im Akkubetrieb messbar";
+		X<TextBlock>("AJetzt").Text = _s.Akku is Akkustand a && b.Jetzt > 0 ? T("{0:N1} W, reicht noch {1}", b.Jetzt, Bilanz.Dauer(a.RestWh / b.Jetzt)) : _s.Lage?.Akku == true ? T("Akku meldet noch keinen Wert") : T("nur im Akkubetrieb messbar");
 		X<TextBlock>("ARuhe").Text = b.Schnitt(true); X<TextBlock>("ALast").Text = b.Schnitt(false);
-		X<TextBlock>("VText").Text = misst ? $"Messung läuft, noch {Bilanz.Dauer(_s.Vergleich!.RestSek / 3600)}. Lass das Notebook so lange liegen, der Bildschirm flackert zwischendurch kurz."
-			: _vHinweis.Length > 0 ? _vHinweis : E.VergleichText.Length > 0 ? E.VergleichText : "Der Vergleich misst neun Minuten lang, was die niedrige Bildrate und der Effizienzmodus wirklich sparen.";
-		X<Button>("VKnopf").Content = misst ? "Abbrechen" : "Vergleich messen";
+		X<TextBlock>("VText").Text = misst ? T("Messung läuft, noch {0}. Lass das Notebook so lange liegen, der Bildschirm flackert zwischendurch kurz.", Bilanz.Dauer(_s.Vergleich!.RestSek / 3600))
+			: _vHinweis.Length > 0 ? _vHinweis : E.VergleichErgebnis is Messergebnis v ? T("Gemessen am {0:dd.MM.yyyy}", v.Am) + "\n" + v.Text() : E.VergleichText.Length > 0 ? E.VergleichText : T("Der Vergleich misst neun Minuten lang, was die niedrige Bildrate und der Effizienzmodus wirklich sparen.");
+		X<Button>("VKnopf").Content = misst ? T("Abbrechen") : T("Vergleich messen");
 		if (_s.Lage is not Lage l) return;
-		X<TextBlock>("WChip").Text = _s.WattVorhanden ? $"{l.ChipWatt:N1} W" : "–"; X<TextBlock>("WGpu").Text = l.GpuProzent >= 0 ? l.GrafikText : $"{l.GpuWatt:N1} W"; X<TextBlock>("WCpu").Text = $"{l.Kerne:N1} Kerne";
-		X<TextBlock>("WQuelle").Text = l.Akku ? $"Akku, {Energie.Quelle().Prozent} %" : "Netz";
+		X<TextBlock>("WChip").Text = _s.WattVorhanden ? F($"{l.ChipWatt:N1} W") : "–"; X<TextBlock>("WGpu").Text = l.GpuProzent >= 0 ? l.GrafikText : F($"{l.GpuWatt:N1} W"); X<TextBlock>("WCpu").Text = T("{0:N1} Kerne", l.Kerne);
+		X<TextBlock>("WQuelle").Text = l.Akku ? T("Akku, {0} %", Energie.Quelle().Prozent) : T("Netz");
 	}
 
 	private void Auswahl(string name, Func<Modus> lies, Action<Modus> setze)
 	{
-		ComboBox c = X<ComboBox>(name); foreach (string m in Modi.Name) c.Items.Add(m);
+		ComboBox c = X<ComboBox>(name); foreach (string m in Modi.Name) c.Items.Add(TName(m));
 		c.SelectedIndex = (int)lies(); c.SelectionChanged += (_, _) => { if (_laden || c.SelectedIndex < 0) return; setze((Modus)c.SelectedIndex); E.Speichern(); };
 	}
 
@@ -218,23 +231,23 @@ public sealed class Fenster
 	public void Hinzu(string name)
 	{
 		name = name.ToLowerInvariant();
-		if (name.Length > 0 && !E.Programme.Any(r => r.Name == name)) { E.Programme.Add(new Regel { Name = name }); E.Speichern(); Protokoll.Schreibe("Programm hinzugefügt: " + name); }
+		if (name.Length > 0 && !E.Programme.Any(r => r.Name == name)) { E.Programme.Add(new Regel { Name = name }); E.Speichern(); Protokoll.Schreibe(T("Programm hinzugefügt: {0}", name)); }
 		ZeigeListe();
 	}
 
 	private void ZeigeListe()
 	{
 		StackPanel p = X<StackPanel>("Liste"); p.Children.Clear();
-		if (E.Programme.Count == 0) p.Children.Add(new TextBlock { Text = "Noch keine Programme", Margin = new Thickness(0, 6, 0, 4) });
+		if (E.Programme.Count == 0) p.Children.Add(new TextBlock { Text = T("Noch keine Programme"), Margin = new Thickness(0, 6, 0, 4) });
 		foreach (Regel r in E.Programme.OrderBy(x => x.Name))
 		{
 			Grid g = new() { Margin = new Thickness(0, 4, 0, 4) };
 			foreach (GridLength b in new[] { new GridLength(1, GridUnitType.Star), new GridLength(190), new GridLength(32) }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = b });
 			TextBlock t = new() { Text = r.Name, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = r.Name };
-			ComboBox c = new() { Style = (Style)_f.FindResource("Auswahlfeld") }; c.Items.Add("Immer sparsam"); c.Items.Add("Ausbalanciert"); c.Items.Add("Beste Leistung"); c.SelectedIndex = (int)r.Modus;
+			ComboBox c = new() { Style = (Style)_f.FindResource("Auswahlfeld") }; c.Items.Add(T("Immer sparsam")); c.Items.Add(T("Ausbalanciert")); c.Items.Add(T("Beste Leistung")); c.SelectedIndex = (int)r.Modus;
 			c.SelectionChanged += (_, _) => { r.Modus = (Modus)c.SelectedIndex; E.Speichern(); };
-			Button weg = new() { Style = (Style)_f.FindResource("KnopfKlein"), ToolTip = "Entfernen", HorizontalAlignment = HorizontalAlignment.Right };
-			System.Windows.Automation.AutomationProperties.SetName(weg, r.Name + " entfernen");
+			Button weg = new() { Style = (Style)_f.FindResource("KnopfKlein"), ToolTip = T("Entfernen"), HorizontalAlignment = HorizontalAlignment.Right };
+			System.Windows.Automation.AutomationProperties.SetName(weg, T("{0} entfernen", r.Name));
 			weg.Click += (_, _) => { E.Programme.Remove(r); E.Speichern(); ZeigeListe(); };
 			Grid.SetColumn(c, 1); Grid.SetColumn(weg, 2); g.Children.Add(t); g.Children.Add(c); g.Children.Add(weg); p.Children.Add(g);
 		}
@@ -252,7 +265,7 @@ public sealed class Fenster
 			</Window>
 			""");
 		w.Owner = _f; StackPanel p = (StackPanel)w.FindName("P");
-		if (namen.Count == 0) p.Children.Add(new TextBlock { Text = "Kein weiteres Programm mit Fenster gefunden." });
+		if (namen.Count == 0) p.Children.Add(new TextBlock { Text = T("Kein weiteres Programm mit Fenster gefunden.") });
 		foreach (var (n, titel) in namen)
 		{
 			StackPanel z = new(); z.Children.Add(new TextBlock { Text = n, FontWeight = FontWeights.SemiBold });

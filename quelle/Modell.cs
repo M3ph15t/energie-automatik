@@ -17,8 +17,10 @@ public static class Modi
 	{
 		new("961cc777-2547-4f9d-8174-7d86181b8a7a"), Guid.Empty, new("ded574b5-45a0-4f42-8737-46345c09c238")
 	};
-	public static readonly string[] Name = { "Beste Energieeffizienz", "Ausbalanciert", "Beste Leistung" };
-	public static string Text(this Modus m) => Name[(int)m];
+	public static readonly string[] Name = { N("Beste Energieeffizienz"), N("Ausbalanciert"), N("Beste Leistung") };
+	public static string Text(this Modus m) => TName(Name[(int)m]);
+	/// <summary>Kurzname des Betriebs für den Verlauf.</summary>
+	public static string Text(this Betrieb b) => b switch { Betrieb.Automatik => T("Automatik"), Betrieb.Probe => T("Probe"), _ => T("Aus") };
 	public static Modus? Von(Guid g) { int i = Array.IndexOf(Kennung, g); return i < 0 ? null : (Modus)i; }
 }
 
@@ -55,7 +57,9 @@ public sealed class Einstellungen
 	public List<string> NieMelden { get; set; } = new();
 	/// <summary>Programme aus diesen Ordnern meldet der Stromfresser-Melder nie.</summary>
 	public List<string> NieMeldenOrdner { get; set; } = new();
+	/// <summary>Vergleich aus Fassungen vor 1.2 (fertiger deutscher Text).</summary>
 	public string VergleichText { get; set; } = "";
+	public Messergebnis? VergleichErgebnis { get; set; }
 	/// <summary>Energiemodi vor der Vergleichsmessung; nur gesetzt, solange sie läuft (übersteht einen Absturz).</summary>
 	public Guid? VergleichNetz { get; set; }
 	public Guid? VergleichAkku { get; set; }
@@ -64,13 +68,18 @@ public sealed class Einstellungen
 	public Guid? OriginalNetz { get; set; }
 	public Guid? OriginalAkku { get; set; }
 
+	/// <summary>auto, de oder en.</summary>
+	public string Sprache { get; set; } = "auto";
+
 	public static string Ordner { get; set; } = Path.Combine(AppContext.BaseDirectory, "daten");
 	private static string Datei => Path.Combine(Ordner, "einstellungen.json");
 
-	public static Einstellungen Laden()
+	public static Einstellungen Laden() { Einstellungen e = Lies(); Sprachen.Waehle(e.Sprache); return e; }
+
+	private static Einstellungen Lies()
 	{
 		try { if (File.Exists(Datei)) return JsonSerializer.Deserialize<Einstellungen>(File.ReadAllText(Datei)) ?? new(); }
-		catch (Exception e) { Protokoll.Schreibe("Einstellungen nicht lesbar, nehme Standard: " + e.Message); }
+		catch (Exception e) { Protokoll.Schreibe(T("Einstellungen nicht lesbar, nehme Standard: {0}", e.Message)); }
 		return ErsterStart();
 	}
 
@@ -91,7 +100,7 @@ public sealed class Einstellungen
 			File.WriteAllText(neu, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
 			File.Move(neu, Datei, true);
 		}
-		catch (Exception e) { Protokoll.Schreibe("Einstellungen nicht gespeichert: " + e.Message); }
+		catch (Exception e) { Protokoll.Schreibe(T("Einstellungen nicht gespeichert: {0}", e.Message)); }
 	}
 }
 
@@ -122,7 +131,7 @@ public sealed record Lage(double Kerne, double GpuWatt, double ChipWatt, bool Ak
 {
 	/// <summary>Rechnet die Grafik? Nach Watt, ohne brauchbaren Wattzähler nach Auslastung.</summary>
 	public bool Grafik(Einstellungen e, double anteil = 1) => GpuProzent >= 0 ? GpuProzent >= e.GpuProzent * anteil : GpuWatt >= e.GpuWatt * anteil;
-	public string GrafikText => GpuProzent >= 0 ? $"{GpuProzent:N0} %" : $"{GpuWatt:N0} W";
+	public string GrafikText => GpuProzent >= 0 ? T("{0:N0} %", GpuProzent) : F($"{GpuWatt:N0} W");
 }
 
 /// <summary>Reine Entscheidungslogik ohne Windows-Aufrufe, damit sie sich prüfen lässt.</summary>
@@ -159,13 +168,13 @@ public sealed class Entscheider
 		Modus ruhe = l.Akku ? _e.AkkuRuhe : _e.NetzRuhe, max = l.Akku ? _e.AkkuMax : _e.NetzMax;
 		if (max < ruhe) max = ruhe;
 		int ziel = _stufe;
-		string grund = _stufe == 0 ? "Ruhe" : _ruhig > 0 ? "Last vorbei, warte noch" : gpu ? "Grafik rechnet" : "CPU rechnet";
+		string grund = _stufe == 0 ? T("Ruhe") : _ruhig > 0 ? T("Last vorbei, warte noch") : gpu ? T("Grafik rechnet") : T("CPU rechnet");
 
 		Regel? sparsam = _e.Programme.FirstOrDefault(r => r.Modus == Modus.Sparen && r.Name == l.Vordergrund);
-		if (sparsam != null) { ziel = 0; grund = sparsam.Name + " (immer sparsam)"; }
-		if (_e.SpieleErkennen && l.Spiel && sparsam == null) { ziel = 2; grund = "Spiel im Vollbild"; }
+		if (sparsam != null) { ziel = 0; grund = T("{0} (immer sparsam)", sparsam.Name); }
+		if (_e.SpieleErkennen && l.Spiel && sparsam == null) { ziel = 2; grund = T("Spiel im Vollbild"); }
 		Regel? regel = _e.Programme.Where(r => r.Modus != Modus.Sparen && l.Laufend.Contains(r.Name)).OrderByDescending(r => r.Modus).FirstOrDefault();
-		if (regel != null && (int)regel.Modus >= ziel) { ziel = (int)regel.Modus; grund = regel.Name + " läuft"; }
+		if (regel != null && (int)regel.Modus >= ziel) { ziel = (int)regel.Modus; grund = T("{0} läuft", regel.Name); }
 
 		return ((Modus)Math.Clamp(ziel, (int)ruhe, (int)max), grund);
 	}
