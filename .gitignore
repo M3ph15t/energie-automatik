@@ -6,3 +6,4 @@ daten/
 *.exe
 *.zip
 *.log
+__pycache__/

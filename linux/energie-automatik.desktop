@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Energie-Automatik
+Comment=Energieprofil, Bildrate und Stromfresser im Akkubetrieb
+Exec=@HIER@/energie_automatik.py --fenster
+Icon=battery-profile-powersave
+Categories=Settings;
